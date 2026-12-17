@@ -1,7 +1,9 @@
 package com.LibraryLendingSystem.model;
 
-public class Member {
-    private long id;
+import com.LibraryLendingSystem.repository.Identifiable;
+
+public class Member implements Identifiable<Long> {
+    private Long id;
     private String name;
     private String email;
     private MembershipTier tier;
@@ -16,11 +18,11 @@ public class Member {
         this.tier=tier;
     }
 
-    public long getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(long id) {
+    public void setId(Long id) {
         this.id = id;
     }
 
