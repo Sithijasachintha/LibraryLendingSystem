@@ -2,6 +2,7 @@ package com.LibraryLendingSystem.model;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.LibraryLendingSystem.repository.Identifiable;
 
 
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property ="type")
@@ -10,7 +11,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
         @JsonSubTypes.Type(value = DVD.class, name = "DVD"),
         @JsonSubTypes.Type(value = Journal.class, name = "JOURNAL")
 })
-public abstract class LibraryItem {
+public abstract class LibraryItem implements Identifiable<Long> {
     private Long id;
     private String title;
     protected LibraryItem() {
