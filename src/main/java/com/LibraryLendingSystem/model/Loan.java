@@ -1,8 +1,9 @@
 package com.LibraryLendingSystem.model;
 
 import java.time.LocalDate;
+import com.LibraryLendingSystem.repository.Identifiable;
 
-public class Loan {
+public class Loan implements Identifiable<Long> {
 
     private Long id;
     private Long memberId;
