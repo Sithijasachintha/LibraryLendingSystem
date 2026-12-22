@@ -2,22 +2,30 @@ package com.LibraryLendingSystem.service;
 
 import com.LibraryLendingSystem.exception.BadRequestException;
 import com.LibraryLendingSystem.exception.NotFoundException;
+import com.LibraryLendingSystem.model.Book;
+import com.LibraryLendingSystem.model.LibraryItem;
 import com.LibraryLendingSystem.model.Member;
 import com.LibraryLendingSystem.model.MembershipTier;
+import com.LibraryLendingSystem.repository.InMemoryLibraryItemRepository;
 import com.LibraryLendingSystem.repository.InMemoryMemberRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MemberAndItemServiceTest {
 
     private MemberService memberService;
+    private LibraryItemService itemService;
 
     @BeforeEach
     void setUp() {
         memberService = new MemberService(new InMemoryMemberRepository());
+        itemService = new LibraryItemService(new InMemoryLibraryItemRepository());
     }
 
     @Test
@@ -41,5 +49,29 @@ class MemberAndItemServiceTest {
     void createMemberGivesNewId() {
         Member created = memberService.create(new Member(null, "Ann", "ann@example.com", MembershipTier.STUDENT));
         assertEquals(7L, created.getId());
+    }
+
+    @Test
+    void searchByTypeReturnsOnlyThatType() {
+        List<LibraryItem> books = itemService.search("book", null);
+        assertEquals(3, books.size());
+        assertTrue(books.stream().allMatch(i -> i instanceof Book));
+    }
+
+    @Test
+    void searchByTitleIsCaseInsensitive() {
+        List<LibraryItem> found = itemService.search(null, "DUNE");
+        assertEquals(1, found.size());
+        assertEquals("Dune", found.get(0).getTitle());
+    }
+
+    @Test
+    void unknownSearchTypeIsBadRequest() {
+        assertThrows(BadRequestException.class, () -> itemService.search("MAGAZINE", null));
+    }
+
+    @Test
+    void blankItemTitleIsBadRequest() {
+        assertThrows(BadRequestException.class, () -> itemService.create(new Book(null, "", "a", "x")));
     }
 }
