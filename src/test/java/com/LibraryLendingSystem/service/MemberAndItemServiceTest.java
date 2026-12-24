@@ -1,5 +1,6 @@
 package com.LibraryLendingSystem.service;
-
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import com.LibraryLendingSystem.exception.BadRequestException;
 import com.LibraryLendingSystem.exception.NotFoundException;
 import com.LibraryLendingSystem.model.Book;
@@ -7,24 +8,22 @@ import com.LibraryLendingSystem.model.LibraryItem;
 import com.LibraryLendingSystem.model.Member;
 import com.LibraryLendingSystem.model.MembershipTier;
 import com.LibraryLendingSystem.repository.InMemoryLibraryItemRepository;
+import com.LibraryLendingSystem.repository.InMemoryLoanRepository;
 import com.LibraryLendingSystem.repository.InMemoryMemberRepository;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
+import com.LibraryLendingSystem.repository.InMemoryReservationRepository;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
+// Uses the real in-memory repository.
 class MemberAndItemServiceTest {
-
     private MemberService memberService;
     private LibraryItemService itemService;
 
     @BeforeEach
     void setUp() {
-        memberService = new MemberService(new InMemoryMemberRepository());
+        memberService = new MemberService(new InMemoryMemberRepository(),
+                new InMemoryLoanRepository(), new InMemoryReservationRepository());
         itemService = new LibraryItemService(new InMemoryLibraryItemRepository());
     }
 
@@ -73,5 +72,10 @@ class MemberAndItemServiceTest {
     @Test
     void blankItemTitleIsBadRequest() {
         assertThrows(BadRequestException.class, () -> itemService.create(new Book(null, "", "a", "x")));
+    }
+
+    @Test
+    void memberLoansAreFound() {
+        assertEquals(2, memberService.findLoans(1L).size());
     }
 }
