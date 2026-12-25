@@ -1,29 +1,58 @@
 package com.LibraryLendingSystem.service;
-
-import com.LibraryLendingSystem.exception.NotFoundException;
-import com.LibraryLendingSystem.model.Loan;
-import com.LibraryLendingSystem.repository.LoanRepository;
 import org.springframework.stereotype.Service;
-
+import com.LibraryLendingSystem.dto.BorrowRequest;
+import com.LibraryLendingSystem.exception.BadRequestException;
+import com.LibraryLendingSystem.exception.NotFoundException;
+import com.LibraryLendingSystem.model.LibraryItem;
+import com.LibraryLendingSystem.model.Member;
+import com.LibraryLendingSystem.model.Loan;
+import com.LibraryLendingSystem.repository.LibraryItemRepository;
+import com.LibraryLendingSystem.repository.LoanRepository;
+import com.LibraryLendingSystem.repository.MemberRepository;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
-
 @Service
 public class LoanService {
-
     private final LoanRepository loanRepository;
-
-    public LoanService(LoanRepository loanRepository) {
+    private final MemberRepository memberRepository;
+    private final LibraryItemRepository itemRepository;
+    private final Clock clock;
+    public LoanService(LoanRepository loanRepository,
+                       MemberRepository memberRepository,
+                       LibraryItemRepository itemRepository,
+                       Clock clock) {
         this.loanRepository = loanRepository;
+        this.memberRepository = memberRepository;
+        this.itemRepository = itemRepository;
+        this.clock = clock;
     }
-
     public List<Loan> findAll(Boolean active) {
         return loanRepository.findAll().stream()
                 .filter(loan -> active == null || loan.isActive() == active)
                 .toList();
     }
-
     public Loan findById(Long id) {
         return loanRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Loan " + id + " not found"));
+    }
+    public Loan borrow(BorrowRequest request) {
+        // 1. Check the input
+        if (request == null || request.getMemberId() == null) {
+            throw new BadRequestException("memberId is required");
+        }
+        if (request.getItemId() == null) {
+            throw new BadRequestException("itemId is required");
+        }
+        // 2. Find the objects (404 if missing)
+        Member member = memberRepository.findById(request.getMemberId())
+                .orElseThrow(() -> new NotFoundException("Member " + request.getMemberId() + " not found"));
+        LibraryItem item = itemRepository.findById(request.getItemId())
+                .orElseThrow(() -> new NotFoundException("Item " + request.getItemId() + " not found"));
+        // 3. Calculate and save. item is a LibraryItem, so the call goes to the
+        //    subclass version of getLoanPeriodDays() (polymorphism, T4).
+        LocalDate today = LocalDate.now(clock);
+        LocalDate dueDate = today.plusDays(item.getLoanPeriodDays());
+        return loanRepository.save(new Loan(null, member.getId(), item.getId(), today, dueDate));
     }
 }
