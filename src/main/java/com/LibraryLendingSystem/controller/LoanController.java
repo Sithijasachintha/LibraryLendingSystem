@@ -26,6 +26,11 @@ public class LoanController {
     public Loan borrow(@RequestBody BorrowRequest request) {
         return loanService.borrow(request);
     }
+    @PostMapping("/{id}/return")
+    @Operation(summary = "Return the item of a loan")
+    public Loan returnLoan(@PathVariable Long id) {
+        return loanService.returnLoan(id);
+    }
     @GetMapping
     @Operation(summary = "List loans, optionally only active (?active=true) or only returned (?active=false)")
     public List<Loan> findAll(@RequestParam(required = false) Boolean active) {

@@ -2,6 +2,7 @@ package com.LibraryLendingSystem.service;
 import org.springframework.stereotype.Service;
 import com.LibraryLendingSystem.dto.BorrowRequest;
 import com.LibraryLendingSystem.exception.BadRequestException;
+import com.LibraryLendingSystem.exception.ConflictException;
 import com.LibraryLendingSystem.exception.NotFoundException;
 import com.LibraryLendingSystem.model.LibraryItem;
 import com.LibraryLendingSystem.model.Member;
@@ -37,22 +38,32 @@ public class LoanService {
                 .orElseThrow(() -> new NotFoundException("Loan " + id + " not found"));
     }
     public Loan borrow(BorrowRequest request) {
-        // 1. Check the input
         if (request == null || request.getMemberId() == null) {
             throw new BadRequestException("memberId is required");
         }
         if (request.getItemId() == null) {
             throw new BadRequestException("itemId is required");
         }
-        // 2. Find the objects (404 if missing)
         Member member = memberRepository.findById(request.getMemberId())
                 .orElseThrow(() -> new NotFoundException("Member " + request.getMemberId() + " not found"));
         LibraryItem item = itemRepository.findById(request.getItemId())
                 .orElseThrow(() -> new NotFoundException("Item " + request.getItemId() + " not found"));
-        // 3. Calculate and save. item is a LibraryItem, so the call goes to the
-        //    subclass version of getLoanPeriodDays() (polymorphism, T4).
+        if (loanRepository.findActiveByItemId(item.getId()).isPresent()) {
+            throw new ConflictException("Item " + item.getId() + " is already on loan");
+        }
         LocalDate today = LocalDate.now(clock);
         LocalDate dueDate = today.plusDays(item.getLoanPeriodDays());
         return loanRepository.save(new Loan(null, member.getId(), item.getId(), today, dueDate));
+    }
+    //return an item
+    public Loan returnLoan(Long id) {
+        Loan loan = findById(id);
+        if (!loan.isActive()) {
+            throw new ConflictException("Loan " + id + " was already returned on " + loan.getReturnDate());
+        }
+        LocalDate today = LocalDate.now(clock);
+        loan.setReturnDate(today);
+        loanRepository.save(loan);
+        return loan;
     }
 }

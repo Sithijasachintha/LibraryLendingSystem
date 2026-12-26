@@ -6,6 +6,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.LibraryLendingSystem.dto.BorrowRequest;
 import com.LibraryLendingSystem.exception.BadRequestException;
+import com.LibraryLendingSystem.exception.ConflictException;
 import com.LibraryLendingSystem.exception.NotFoundException;
 import com.LibraryLendingSystem.model.Book;
 import com.LibraryLendingSystem.model.DVD;
@@ -21,6 +22,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -51,6 +53,7 @@ class LoanServiceTest {
         saveReturnsItsArgument();
         when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
         when(itemRepository.findById(2L)).thenReturn(Optional.of(new Book(2L, "Clean Code", "Robert C. Martin", "x")));
+        when(loanRepository.findActiveByItemId(2L)).thenReturn(Optional.empty());
         Loan loan = service.borrow(new BorrowRequest(1L, 2L));
         assertEquals(TODAY, loan.getBorrowDate());
         assertEquals(TODAY.plusDays(21), loan.getDueDate());
@@ -60,6 +63,7 @@ class LoanServiceTest {
         saveReturnsItsArgument();
         when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
         when(itemRepository.findById(5L)).thenReturn(Optional.of(new DVD(5L, "Spirited Away", "Hayao Miyazaki", 125)));
+        when(loanRepository.findActiveByItemId(5L)).thenReturn(Optional.empty());
         Loan loan = service.borrow(new BorrowRequest(1L, 5L));
         assertEquals(TODAY.plusDays(7), loan.getDueDate());
     }
@@ -72,17 +76,45 @@ class LoanServiceTest {
     void borrowMissingItemIdIsBadRequest() {
         assertThrows(BadRequestException.class, () -> service.borrow(new BorrowRequest(1L, null)));
     }
-
     @Test
     void borrowUnknownMemberIsNotFound() {
         when(memberRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThrows(NotFoundException.class, ()-> service.borrow(new BorrowRequest(99L, 2L)));
+        assertThrows(NotFoundException.class, () -> service.borrow(new BorrowRequest(99L, 2L)));
     }
-
     @Test
     void borrowUnknownItemIsNotFound() {
         when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
         when(itemRepository.findById(99L)).thenReturn(Optional.empty());
         assertThrows(NotFoundException.class, () -> service.borrow(new BorrowRequest(1L, 99L)));
+    }
+    @Test
+    void borrowItemAlreadyOnLoanIsConflict() {
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
+        when(itemRepository.findById(2L)).thenReturn(Optional.of(new Book(2L, "Clean Code", "a", "x")));
+        when(loanRepository.findActiveByItemId(2L))
+                .thenReturn(Optional.of(new Loan(1L, 3L, 2L, TODAY.minusDays(1), TODAY.plusDays(20))));
+        assertThrows(ConflictException.class, () -> service.borrow(new BorrowRequest(1L, 2L)));
+        verify(loanRepository, never()).save(any());
+    }
+    @Test
+    void returnSetsReturnDateToToday() {
+        Loan loan = new Loan(1L, 1L, 1L, TODAY.minusDays(5), TODAY.plusDays(16));
+        when(loanRepository.findById(1L)).thenReturn(Optional.of(loan));
+        when(loanRepository.save(loan)).thenReturn(loan);
+        Loan result = service.returnLoan(1L);
+        assertEquals(TODAY, result.getReturnDate());
+        assertFalse(result.isActive());
+    }
+    @Test
+    void returnAlreadyReturnedLoanIsConflict() {
+        Loan loan = new Loan(4L, 3L, 2L, TODAY.minusDays(40), TODAY.minusDays(19));
+        loan.setReturnDate(TODAY.minusDays(20));
+        when(loanRepository.findById(4L)).thenReturn(Optional.of(loan));
+        assertThrows(ConflictException.class, () -> service.returnLoan(4L));
+    }
+    @Test
+    void returnUnknownLoanIsNotFound() {
+        when(loanRepository.findById(99L)).thenReturn(Optional.empty());
+        assertThrows(NotFoundException.class, () -> service.returnLoan(99L));
     }
 }
