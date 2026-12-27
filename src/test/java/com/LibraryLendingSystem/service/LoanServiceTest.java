@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -93,6 +94,16 @@ class LoanServiceTest {
         when(itemRepository.findById(2L)).thenReturn(Optional.of(new Book(2L, "Clean Code", "a", "x")));
         when(loanRepository.findActiveByItemId(2L))
                 .thenReturn(Optional.of(new Loan(1L, 3L, 2L, TODAY.minusDays(1), TODAY.plusDays(20))));
+        assertThrows(ConflictException.class, () -> service.borrow(new BorrowRequest(1L, 2L)));
+        verify(loanRepository, never()).save(any());
+    }
+    @Test
+    void borrowWithOverdueLoanIsConflict() {
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
+        when(itemRepository.findById(2L)).thenReturn(Optional.of(new Book(2L, "Clean Code", "a", "x")));
+        when(loanRepository.findActiveByItemId(2L)).thenReturn(Optional.empty());
+        Loan overdue = new Loan(5L, 1L, 6L, TODAY.minusDays(10), TODAY.minusDays(3));
+        when(loanRepository.findByMemberId(1L)).thenReturn(List.of(overdue));
         assertThrows(ConflictException.class, () -> service.borrow(new BorrowRequest(1L, 2L)));
         verify(loanRepository, never()).save(any());
     }

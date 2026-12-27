@@ -51,11 +51,11 @@ public class LoanService {
         if (loanRepository.findActiveByItemId(item.getId()).isPresent()) {
             throw new ConflictException("Item " + item.getId() + " is already on loan");
         }
+        checkNoOverdueLoan(member);
         LocalDate today = LocalDate.now(clock);
         LocalDate dueDate = today.plusDays(item.getLoanPeriodDays());
         return loanRepository.save(new Loan(null, member.getId(), item.getId(), today, dueDate));
     }
-    //return an item
     public Loan returnLoan(Long id) {
         Loan loan = findById(id);
         if (!loan.isActive()) {
@@ -65,5 +65,13 @@ public class LoanService {
         loan.setReturnDate(today);
         loanRepository.save(loan);
         return loan;
+    }
+    private void checkNoOverdueLoan(Member member) {
+        LocalDate today = LocalDate.now(clock);
+        boolean hasOverdue = loanRepository.findByMemberId(member.getId()).stream()
+                .anyMatch(loan -> loan.isOverdue(today));
+        if (hasOverdue) {
+            throw new ConflictException("Member " + member.getId() + " has an overdue loan");
+        }
     }
 }
