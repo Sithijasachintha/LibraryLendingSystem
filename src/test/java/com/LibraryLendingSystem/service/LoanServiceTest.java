@@ -16,6 +16,7 @@ import com.LibraryLendingSystem.model.MembershipTier;
 import com.LibraryLendingSystem.repository.LibraryItemRepository;
 import com.LibraryLendingSystem.repository.LoanRepository;
 import com.LibraryLendingSystem.repository.MemberRepository;
+import com.LibraryLendingSystem.service.limit.LoanLimitRule;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -35,12 +36,13 @@ class LoanServiceTest {
     @Mock private LoanRepository loanRepository;
     @Mock private MemberRepository memberRepository;
     @Mock private LibraryItemRepository itemRepository;
+    @Mock private LoanLimitRule loanLimitRule;
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-16T10:00:00Z"), ZoneOffset.UTC);
     private LoanService service;
     private final Member standardMember = new Member(1L, "Nimal", "nimal@example.com", MembershipTier.STANDARD);
     @BeforeEach
     void setUp() {
-        service = new LoanService(loanRepository, memberRepository, itemRepository, clock);
+        service = new LoanService(loanRepository, memberRepository, itemRepository, loanLimitRule, clock);
     }
     private void saveReturnsItsArgument() {
         when(loanRepository.save(any(Loan.class))).thenAnswer(inv -> {
@@ -55,6 +57,8 @@ class LoanServiceTest {
         when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
         when(itemRepository.findById(2L)).thenReturn(Optional.of(new Book(2L, "Clean Code", "Robert C. Martin", "x")));
         when(loanRepository.findActiveByItemId(2L)).thenReturn(Optional.empty());
+        when(loanRepository.findByMemberId(1L)).thenReturn(List.of());
+        when(loanLimitRule.maxActiveLoans(MembershipTier.STANDARD)).thenReturn(3);
         Loan loan = service.borrow(new BorrowRequest(1L, 2L));
         assertEquals(TODAY, loan.getBorrowDate());
         assertEquals(TODAY.plusDays(21), loan.getDueDate());
@@ -65,6 +69,8 @@ class LoanServiceTest {
         when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
         when(itemRepository.findById(5L)).thenReturn(Optional.of(new DVD(5L, "Spirited Away", "Hayao Miyazaki", 125)));
         when(loanRepository.findActiveByItemId(5L)).thenReturn(Optional.empty());
+        when(loanRepository.findByMemberId(1L)).thenReturn(List.of());
+        when(loanLimitRule.maxActiveLoans(MembershipTier.STANDARD)).thenReturn(3);
         Loan loan = service.borrow(new BorrowRequest(1L, 5L));
         assertEquals(TODAY.plusDays(7), loan.getDueDate());
     }
@@ -106,6 +112,35 @@ class LoanServiceTest {
         when(loanRepository.findByMemberId(1L)).thenReturn(List.of(overdue));
         assertThrows(ConflictException.class, () -> service.borrow(new BorrowRequest(1L, 2L)));
         verify(loanRepository, never()).save(any());
+    }
+    @Test
+    void borrowAtTierLimitIsConflict() {
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
+        when(itemRepository.findById(2L)).thenReturn(Optional.of(new Book(2L, "Clean Code", "a", "x")));
+        when(loanRepository.findActiveByItemId(2L)).thenReturn(Optional.empty());
+        when(loanRepository.findByMemberId(1L)).thenReturn(List.of(
+                new Loan(1L, 1L, 3L, TODAY.minusDays(1), TODAY.plusDays(20)),
+                new Loan(2L, 1L, 4L, TODAY.minusDays(1), TODAY.plusDays(6)),
+                new Loan(3L, 1L, 5L, TODAY.minusDays(1), TODAY.plusDays(6))));
+        when(loanLimitRule.maxActiveLoans(MembershipTier.STANDARD)).thenReturn(3);
+        assertThrows(ConflictException.class, () -> service.borrow(new BorrowRequest(1L, 2L)));
+        verify(loanRepository, never()).save(any());
+    }
+    @Test
+    void returnedLoansDoNotCountTowardsTierLimit() {
+        saveReturnsItsArgument();
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(standardMember));
+        when(itemRepository.findById(2L)).thenReturn(Optional.of(new Book(2L, "Clean Code", "a", "x")));
+        when(loanRepository.findActiveByItemId(2L)).thenReturn(Optional.empty());
+        Loan returned1 = new Loan(1L, 1L, 3L, TODAY.minusDays(30), TODAY.minusDays(9));
+        returned1.setReturnDate(TODAY.minusDays(10));
+        Loan returned2 = new Loan(2L, 1L, 4L, TODAY.minusDays(30), TODAY.minusDays(23));
+        returned2.setReturnDate(TODAY.minusDays(20));
+        Loan active = new Loan(3L, 1L, 5L, TODAY.minusDays(1), TODAY.plusDays(6));
+        when(loanRepository.findByMemberId(1L)).thenReturn(List.of(returned1, returned2, active));
+        when(loanLimitRule.maxActiveLoans(MembershipTier.STANDARD)).thenReturn(3);
+        Loan loan = service.borrow(new BorrowRequest(1L, 2L));
+        assertEquals(2L, loan.getItemId());
     }
     @Test
     void returnSetsReturnDateToToday() {

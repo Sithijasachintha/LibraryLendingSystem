@@ -10,6 +10,7 @@ import com.LibraryLendingSystem.model.Loan;
 import com.LibraryLendingSystem.repository.LibraryItemRepository;
 import com.LibraryLendingSystem.repository.LoanRepository;
 import com.LibraryLendingSystem.repository.MemberRepository;
+import com.LibraryLendingSystem.service.limit.LoanLimitRule;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -18,14 +19,17 @@ public class LoanService {
     private final LoanRepository loanRepository;
     private final MemberRepository memberRepository;
     private final LibraryItemRepository itemRepository;
+    private final LoanLimitRule loanLimitRule;
     private final Clock clock;
     public LoanService(LoanRepository loanRepository,
                        MemberRepository memberRepository,
                        LibraryItemRepository itemRepository,
+                       LoanLimitRule loanLimitRule,
                        Clock clock) {
         this.loanRepository = loanRepository;
         this.memberRepository = memberRepository;
         this.itemRepository = itemRepository;
+        this.loanLimitRule = loanLimitRule;
         this.clock = clock;
     }
     public List<Loan> findAll(Boolean active) {
@@ -37,6 +41,7 @@ public class LoanService {
         return loanRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Loan " + id + " not found"));
     }
+
     public Loan borrow(BorrowRequest request) {
         if (request == null || request.getMemberId() == null) {
             throw new BadRequestException("memberId is required");
@@ -44,6 +49,7 @@ public class LoanService {
         if (request.getItemId() == null) {
             throw new BadRequestException("itemId is required");
         }
+
         Member member = memberRepository.findById(request.getMemberId())
                 .orElseThrow(() -> new NotFoundException("Member " + request.getMemberId() + " not found"));
         LibraryItem item = itemRepository.findById(request.getItemId())
@@ -51,7 +57,10 @@ public class LoanService {
         if (loanRepository.findActiveByItemId(item.getId()).isPresent()) {
             throw new ConflictException("Item " + item.getId() + " is already on loan");
         }
+
         checkNoOverdueLoan(member);
+        checkTierLimit(member);
+        //    subclass version of getLoanPeriodDays()
         LocalDate today = LocalDate.now(clock);
         LocalDate dueDate = today.plusDays(item.getLoanPeriodDays());
         return loanRepository.save(new Loan(null, member.getId(), item.getId(), today, dueDate));
@@ -72,6 +81,18 @@ public class LoanService {
                 .anyMatch(loan -> loan.isOverdue(today));
         if (hasOverdue) {
             throw new ConflictException("Member " + member.getId() + " has an overdue loan");
+        }
+    }
+    private void checkTierLimit(Member member) {
+        List<Loan> memberLoans = loanRepository.findByMemberId(member.getId());
+        long activeLoans = memberLoans.stream()
+                .filter(Loan::isActive)
+                .count();
+        int limit = loanLimitRule.maxActiveLoans(member.getTier());
+        if (activeLoans >= limit) {
+            throw new ConflictException("Member " + member.getId()
+                    + " has reached the " + member.getTier()
+                    + " limit of " + limit + " active loans");
         }
     }
 }
