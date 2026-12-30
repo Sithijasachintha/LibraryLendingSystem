@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import com.LibraryLendingSystem.dto.BorrowRequest;
+import com.LibraryLendingSystem.dto.LoanSummary;
 import com.LibraryLendingSystem.model.Loan;
 import com.LibraryLendingSystem.service.LoanService;
 import java.util.List;
@@ -35,6 +36,11 @@ public class LoanController {
     @Operation(summary = "List loans, optionally only active (?active=true) or only returned (?active=false)")
     public List<Loan> findAll(@RequestParam(required = false) Boolean active) {
         return loanService.findAll(active);
+    }
+    @GetMapping("/summary")
+    @Operation(summary = "Counts of total, active, overdue and returned loans")
+    public LoanSummary summary() {
+        return loanService.summary();
     }
     @GetMapping("/{id}")
     @Operation(summary = "Get one loan by ID")

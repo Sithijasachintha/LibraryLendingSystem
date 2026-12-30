@@ -1,6 +1,7 @@
 package com.LibraryLendingSystem.service;
 import org.springframework.stereotype.Service;
 import com.LibraryLendingSystem.dto.BorrowRequest;
+import com.LibraryLendingSystem.dto.LoanSummary;
 import com.LibraryLendingSystem.exception.BadRequestException;
 import com.LibraryLendingSystem.exception.ConflictException;
 import com.LibraryLendingSystem.exception.NotFoundException;
@@ -41,7 +42,6 @@ public class LoanService {
         return loanRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Loan " + id + " not found"));
     }
-
     public Loan borrow(BorrowRequest request) {
         if (request == null || request.getMemberId() == null) {
             throw new BadRequestException("memberId is required");
@@ -49,7 +49,6 @@ public class LoanService {
         if (request.getItemId() == null) {
             throw new BadRequestException("itemId is required");
         }
-
         Member member = memberRepository.findById(request.getMemberId())
                 .orElseThrow(() -> new NotFoundException("Member " + request.getMemberId() + " not found"));
         LibraryItem item = itemRepository.findById(request.getItemId())
@@ -57,10 +56,8 @@ public class LoanService {
         if (loanRepository.findActiveByItemId(item.getId()).isPresent()) {
             throw new ConflictException("Item " + item.getId() + " is already on loan");
         }
-
         checkNoOverdueLoan(member);
         checkTierLimit(member);
-        //    subclass version of getLoanPeriodDays()
         LocalDate today = LocalDate.now(clock);
         LocalDate dueDate = today.plusDays(item.getLoanPeriodDays());
         return loanRepository.save(new Loan(null, member.getId(), item.getId(), today, dueDate));
@@ -74,6 +71,14 @@ public class LoanService {
         loan.setReturnDate(today);
         loanRepository.save(loan);
         return loan;
+    }
+    public LoanSummary summary() {
+        List<Loan> loans = loanRepository.findAll();
+        LocalDate today = LocalDate.now(clock);
+        long active = loans.stream().filter(Loan::isActive).count();
+        long overdue = loans.stream().filter(loan -> loan.isOverdue(today)).count();
+        long returned = loans.stream().filter(loan -> !loan.isActive()).count();
+        return new LoanSummary(loans.size(), active, overdue, returned);
     }
     private void checkNoOverdueLoan(Member member) {
         LocalDate today = LocalDate.now(clock);

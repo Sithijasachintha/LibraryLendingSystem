@@ -5,6 +5,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.LibraryLendingSystem.dto.BorrowRequest;
+import com.LibraryLendingSystem.dto.LoanSummary;
 import com.LibraryLendingSystem.exception.BadRequestException;
 import com.LibraryLendingSystem.exception.ConflictException;
 import com.LibraryLendingSystem.exception.NotFoundException;
@@ -162,5 +163,19 @@ class LoanServiceTest {
     void returnUnknownLoanIsNotFound() {
         when(loanRepository.findById(99L)).thenReturn(Optional.empty());
         assertThrows(NotFoundException.class, () -> service.returnLoan(99L));
+    }
+    @Test
+    void summaryCountsActiveOverdueAndReturned() {
+        Loan returned = new Loan(3L, 3L, 2L, TODAY.minusDays(40), TODAY.minusDays(19));
+        returned.setReturnDate(TODAY.minusDays(20));
+        when(loanRepository.findAll()).thenReturn(List.of(
+                new Loan(1L, 1L, 1L, TODAY.minusDays(5), TODAY.plusDays(16)),
+                new Loan(2L, 4L, 6L, TODAY.minusDays(10), TODAY.minusDays(7)),
+                returned));
+        LoanSummary summary = service.summary();
+        assertEquals(3, summary.getTotal());
+        assertEquals(2, summary.getActive());
+        assertEquals(1, summary.getOverdue());
+        assertEquals(1, summary.getReturned());
     }
 }
