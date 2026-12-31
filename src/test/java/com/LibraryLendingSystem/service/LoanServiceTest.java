@@ -1,4 +1,5 @@
 package com.LibraryLendingSystem.service;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,18 +13,22 @@ import com.LibraryLendingSystem.exception.NotFoundException;
 import com.LibraryLendingSystem.model.Book;
 import com.LibraryLendingSystem.model.DVD;
 import com.LibraryLendingSystem.model.Loan;
+import com.LibraryLendingSystem.model.LoanEvent;
 import com.LibraryLendingSystem.model.Member;
 import com.LibraryLendingSystem.model.MembershipTier;
 import com.LibraryLendingSystem.repository.LibraryItemRepository;
+import com.LibraryLendingSystem.repository.LoanEventRepository;
 import com.LibraryLendingSystem.repository.LoanRepository;
 import com.LibraryLendingSystem.repository.MemberRepository;
 import com.LibraryLendingSystem.service.limit.LoanLimitRule;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -31,19 +36,22 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 @ExtendWith(MockitoExtension.class)
 class LoanServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 16);
     @Mock private LoanRepository loanRepository;
     @Mock private MemberRepository memberRepository;
     @Mock private LibraryItemRepository itemRepository;
+    @Mock private LoanEventRepository loanEventRepository;
     @Mock private LoanLimitRule loanLimitRule;
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-16T10:00:00Z"), ZoneOffset.UTC);
     private LoanService service;
     private final Member standardMember = new Member(1L, "Nimal", "nimal@example.com", MembershipTier.STANDARD);
     @BeforeEach
     void setUp() {
-        service = new LoanService(loanRepository, memberRepository, itemRepository, loanLimitRule, clock);
+        service = new LoanService(loanRepository, memberRepository, itemRepository,
+                loanEventRepository, loanLimitRule, clock);
     }
     private void saveReturnsItsArgument() {
         when(loanRepository.save(any(Loan.class))).thenAnswer(inv -> {
@@ -63,6 +71,7 @@ class LoanServiceTest {
         Loan loan = service.borrow(new BorrowRequest(1L, 2L));
         assertEquals(TODAY, loan.getBorrowDate());
         assertEquals(TODAY.plusDays(21), loan.getDueDate());
+        verify(loanEventRepository).save(any(LoanEvent.class));
     }
     @Test
     void borrowDvdSetsDueDate7DaysLater() {

@@ -1,4 +1,5 @@
 package com.LibraryLendingSystem.service;
+
 import org.springframework.stereotype.Service;
 import com.LibraryLendingSystem.dto.BorrowRequest;
 import com.LibraryLendingSystem.dto.LoanSummary;
@@ -6,33 +7,44 @@ import com.LibraryLendingSystem.exception.BadRequestException;
 import com.LibraryLendingSystem.exception.ConflictException;
 import com.LibraryLendingSystem.exception.NotFoundException;
 import com.LibraryLendingSystem.model.LibraryItem;
+import com.LibraryLendingSystem.model.LoanEvent;
+import com.LibraryLendingSystem.model.LoanEventType;
 import com.LibraryLendingSystem.model.Member;
 import com.LibraryLendingSystem.model.Loan;
 import com.LibraryLendingSystem.repository.LibraryItemRepository;
+import com.LibraryLendingSystem.repository.LoanEventRepository;
 import com.LibraryLendingSystem.repository.LoanRepository;
 import com.LibraryLendingSystem.repository.MemberRepository;
 import com.LibraryLendingSystem.service.limit.LoanLimitRule;
+
 import java.time.Clock;
 import java.time.LocalDate;
+
 import java.util.List;
+
 @Service
 public class LoanService {
     private final LoanRepository loanRepository;
     private final MemberRepository memberRepository;
     private final LibraryItemRepository itemRepository;
+    private final LoanEventRepository loanEventRepository;
     private final LoanLimitRule loanLimitRule;
     private final Clock clock;
+
     public LoanService(LoanRepository loanRepository,
                        MemberRepository memberRepository,
                        LibraryItemRepository itemRepository,
+                       LoanEventRepository loanEventRepository,
                        LoanLimitRule loanLimitRule,
                        Clock clock) {
         this.loanRepository = loanRepository;
         this.memberRepository = memberRepository;
         this.itemRepository = itemRepository;
+        this.loanEventRepository = loanEventRepository;
         this.loanLimitRule = loanLimitRule;
         this.clock = clock;
     }
+
     public List<Loan> findAll(Boolean active) {
         return loanRepository.findAll().stream()
                 .filter(loan -> active == null || loan.isActive() == active)
@@ -58,9 +70,12 @@ public class LoanService {
         }
         checkNoOverdueLoan(member);
         checkTierLimit(member);
+        //    subclass version of getLoanPeriodDays()
         LocalDate today = LocalDate.now(clock);
         LocalDate dueDate = today.plusDays(item.getLoanPeriodDays());
-        return loanRepository.save(new Loan(null, member.getId(), item.getId(), today, dueDate));
+        Loan loan = loanRepository.save(new Loan(null, member.getId(), item.getId(), today, dueDate));
+        recordEvent(loan, LoanEventType.BORROWED, today);
+        return loan;
     }
     public Loan returnLoan(Long id) {
         Loan loan = findById(id);
@@ -70,6 +85,7 @@ public class LoanService {
         LocalDate today = LocalDate.now(clock);
         loan.setReturnDate(today);
         loanRepository.save(loan);
+        recordEvent(loan, LoanEventType.RETURNED, today);
         return loan;
     }
     public LoanSummary summary() {
@@ -100,4 +116,8 @@ public class LoanService {
                     + " limit of " + limit + " active loans");
         }
     }
+    private void recordEvent(Loan loan, LoanEventType type, LocalDate date) {
+        loanEventRepository.save(new LoanEvent(null, loan.getItemId(), loan.getId(), loan.getMemberId(), type, date));
+    }
 }
+
